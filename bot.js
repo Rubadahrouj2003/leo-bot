@@ -105,13 +105,40 @@ const MEMORY_SIZE = 20;
 // على ويندوز بنستعمل Edge الموجود على الجهاز (على السيرفر بنستعمل Chrome العادي)
 const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 
+// على السيرفر (لينكس) بندوّر على Chrome بإيدنا بمجلد التنزيل، وبنطبع شو لقينا
+function findChrome() {
+    if (process.platform === 'win32') return EDGE_PATH;
+    const roots = [process.env.PUPPETEER_CACHE_DIR, path.join(__dirname, 'chrome-cache'), path.join(__dirname, '.cache', 'puppeteer')]
+        .filter((d, i, a) => d && a.indexOf(d) === i);
+    const walk = (dir, depth) => {
+        if (depth < 0) return null;
+        let entries = [];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
+        for (const e of entries) {
+            const p = path.join(dir, e.name);
+            if (e.isFile() && e.name === 'chrome' && /^chrome-linux/.test(path.basename(dir))) return p;
+        }
+        for (const e of entries) {
+            if (e.isDirectory()) { const r = walk(path.join(dir, e.name), depth - 1); if (r) return r; }
+        }
+        return null;
+    };
+    for (const root of roots) {
+        const found = walk(root, 5);
+        if (found) { console.log(`🌐 لقيت Chrome: ${found}`); return found; }
+        try { console.log(`🔎 محتوى ${root}:`, fs.readdirSync(root).join(', ') || '(فاضي)'); } catch (e) { console.log(`🔎 ${root} مش موجود`); }
+    }
+    console.log('⚠️ ما لقيت Chrome بإيدي، رح أخلي puppeteer يدوّر لحاله');
+    return undefined;
+}
+
 const client = new Client({
     authStrategy: new LocalAuth(),
     // اذا في رقم بملف .env بنربط بكود من 8 حروف، واذا ما في بنربط بـ QR
     pairWithPhoneNumber: { phoneNumber: process.env.WHATSAPP_NUMBER || '' },
     puppeteer: {
         headless: true,
-        executablePath: process.platform === 'win32' ? EDGE_PATH : undefined,
+        executablePath: findChrome(),
         args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
     },
 });
