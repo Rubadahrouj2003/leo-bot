@@ -123,11 +123,30 @@ function findChrome() {
         }
         return null;
     };
-    for (const root of roots) {
-        const found = walk(root, 5);
-        if (found) { console.log(`🌐 لقيت Chrome: ${found}`); return found; }
-        try { console.log(`🔎 محتوى ${root}:`, fs.readdirSync(root).join(', ') || '(فاضي)'); } catch (e) { console.log(`🔎 ${root} مش موجود`); }
+    const search = () => {
+        for (const root of roots) {
+            const found = walk(root, 5);
+            if (found) { console.log(`🌐 لقيت Chrome: ${found}`); return found; }
+            try { console.log(`🔎 محتوى ${root}:`, fs.readdirSync(root).join(', ') || '(فاضي)'); } catch (e) { console.log(`🔎 ${root} مش موجود`); }
+        }
+        return null;
+    };
+    let found = search();
+    if (found) return found;
+
+    // ما في Chrome؟ بننزّله هلأ (بياخد كم ثانية على السيرفر)
+    console.log('⬇️ ما في Chrome، عم بنزّله...');
+    try {
+        require('child_process').execSync(`"${process.execPath}" node_modules/puppeteer/install.mjs`, {
+            cwd: __dirname,
+            stdio: 'inherit',
+            env: { ...process.env, PUPPETEER_CACHE_DIR: process.env.PUPPETEER_CACHE_DIR || path.join(__dirname, 'chrome-cache') },
+        });
+    } catch (e) {
+        console.error('⚠️ تنزيل Chrome ما زبط:', e.message || e);
     }
+    found = search();
+    if (found) return found;
     console.log('⚠️ ما لقيت Chrome بإيدي، رح أخلي puppeteer يدوّر لحاله');
     return undefined;
 }
