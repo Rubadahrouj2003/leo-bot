@@ -150,6 +150,22 @@ function findChrome() {
     let found = search();
     if (found) return found;
 
+    // اذا في مجلد Chrome ناقص من محاولة قديمة (وما في zip نفكه)، بنمسحه عشان التنزيل ما يرفض
+    try {
+        const browserDir = path.join(cacheDir, 'chrome');
+        const names = fs.readdirSync(browserDir);
+        for (const n of names) {
+            const m = n.match(/^linux-(.+)$/);
+            if (!m) continue;
+            const exe = path.join(browserDir, n, 'chrome-linux64', 'chrome');
+            const zip = path.join(browserDir, `${m[1]}-chrome-linux64.zip`);
+            if (!fs.existsSync(exe) && !fs.existsSync(zip)) {
+                console.log(`🧹 مجلد Chrome ناقص (${n})، عم بمسحه وبنزّل من جديد`);
+                fs.rmSync(path.join(browserDir, n), { recursive: true, force: true });
+            }
+        }
+    } catch (e) {}
+
     // ما في Chrome؟ بننزّله هلأ (بياخد كم ثانية على السيرفر)
     console.log('⬇️ ما في Chrome، عم بنزّله...');
     const env = { ...process.env, PUPPETEER_CACHE_DIR: cacheDir, PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD: 'true' };
