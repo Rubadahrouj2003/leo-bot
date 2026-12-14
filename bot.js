@@ -108,45 +108,67 @@ const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge
 // على السيرفر (لينكس) بندوّر على Chrome بإيدنا بمجلد التنزيل، وبنطبع شو لقينا
 function findChrome() {
     if (process.platform === 'win32') return EDGE_PATH;
-    const roots = [process.env.PUPPETEER_CACHE_DIR, path.join(__dirname, 'chrome-cache'), path.join(__dirname, '.cache', 'puppeteer')]
-        .filter((d, i, a) => d && a.indexOf(d) === i);
+    const cacheDir = process.env.PUPPETEER_CACHE_DIR || path.join(__dirname, 'chrome-cache');
+    const roots = [cacheDir, path.join(__dirname, '.cache', 'puppeteer')].filter((d, i, a) => a.indexOf(d) === i);
+
+    // بنستعمل statSync لأنه بعض السيرفرات ما بتعطي نوع الملف مع readdir
+    const statOf = (p) => { try { return fs.statSync(p); } catch (e) { return null; } };
     const walk = (dir, depth) => {
         if (depth < 0) return null;
-        let entries = [];
-        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
-        for (const e of entries) {
-            const p = path.join(dir, e.name);
-            if (e.isFile() && e.name === 'chrome' && /^chrome-linux/.test(path.basename(dir))) return p;
+        let names = [];
+        try { names = fs.readdirSync(dir); } catch (e) { return null; }
+        for (const n of names) {
+            const p = path.join(dir, n);
+            const st = statOf(p);
+            if (st && st.isFile() && n === 'chrome' && /^chrome-linux/.test(path.basename(dir))) return p;
         }
-        for (const e of entries) {
-            if (e.isDirectory()) { const r = walk(path.join(dir, e.name), depth - 1); if (r) return r; }
+        for (const n of names) {
+            const p = path.join(dir, n);
+            const st = statOf(p);
+            if (st && st.isDirectory()) { const r = walk(p, depth - 1); if (r) return r; }
         }
         return null;
+    };
+    const tree = (dir, depth, prefix = '') => {
+        if (depth < 0) return;
+        let names = [];
+        try { names = fs.readdirSync(dir); } catch (e) { console.log(`${prefix}(ما بقدر أقرأ ${dir})`); return; }
+        for (const n of names.slice(0, 15)) {
+            const st = statOf(path.join(dir, n));
+            console.log(`${prefix}${n}${st && st.isDirectory() ? '/' : ` (${st ? st.size : '?'} bytes)`}`);
+            if (st && st.isDirectory()) tree(path.join(dir, n), depth - 1, prefix + '   ');
+        }
     };
     const search = () => {
         for (const root of roots) {
             const found = walk(root, 5);
             if (found) { console.log(`🌐 لقيت Chrome: ${found}`); return found; }
-            try { console.log(`🔎 محتوى ${root}:`, fs.readdirSync(root).join(', ') || '(فاضي)'); } catch (e) { console.log(`🔎 ${root} مش موجود`); }
         }
         return null;
     };
+
     let found = search();
     if (found) return found;
 
     // ما في Chrome؟ بننزّله هلأ (بياخد كم ثانية على السيرفر)
     console.log('⬇️ ما في Chrome، عم بنزّله...');
+    const env = { ...process.env, PUPPETEER_CACHE_DIR: cacheDir };
+    delete env.npm_config_loglevel; // عشان يطبع شو صار بالتنزيل
     try {
-        require('child_process').execSync(`"${process.execPath}" node_modules/puppeteer/install.mjs`, {
-            cwd: __dirname,
-            stdio: 'inherit',
-            env: { ...process.env, PUPPETEER_CACHE_DIR: process.env.PUPPETEER_CACHE_DIR || path.join(__dirname, 'chrome-cache') },
-        });
+        require('child_process').execSync(`"${process.execPath}" node_modules/puppeteer/install.mjs`, { cwd: __dirname, stdio: 'inherit', env });
     } catch (e) {
         console.error('⚠️ تنزيل Chrome ما زبط:', e.message || e);
     }
     found = search();
     if (found) return found;
+
+    // لسا مش لاقيه: بنطبع شو جوا المجلد، ووين puppeteer بيدوّر
+    console.log(`🔎 شو جوا ${cacheDir}:`);
+    tree(cacheDir, 4, '   ');
+    try {
+        const expected = require('puppeteer').executablePath();
+        console.log(`🔎 puppeteer بيدوّر على: ${expected} | موجود؟ ${fs.existsSync(expected)}`);
+    } catch (e) { console.log('🔎 ما قدرت أعرف وين puppeteer بيدوّر:', e.message); }
     console.log('⚠️ ما لقيت Chrome بإيدي، رح أخلي puppeteer يدوّر لحاله');
     return undefined;
 }
