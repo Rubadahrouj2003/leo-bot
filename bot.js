@@ -152,7 +152,7 @@ function findChrome() {
 
     // ما في Chrome؟ بننزّله هلأ (بياخد كم ثانية على السيرفر)
     console.log('⬇️ ما في Chrome، عم بنزّله...');
-    const env = { ...process.env, PUPPETEER_CACHE_DIR: cacheDir };
+    const env = { ...process.env, PUPPETEER_CACHE_DIR: cacheDir, PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD: 'true' };
     delete env.npm_config_loglevel; // عشان يطبع شو صار بالتنزيل
     try {
         require('child_process').execSync(`"${process.execPath}" node_modules/puppeteer/install.mjs`, { cwd: __dirname, stdio: 'inherit', env });
@@ -161,6 +161,13 @@ function findChrome() {
     }
     found = search();
     if (found) return found;
+
+    // التنزيل بيخلص، بس فك الضغط بيوقف بالنص على السيرفر الضعيف.
+    // فبنفك ملف الـ zip بإيدنا (بأداة unzip أو بايثون)، وبنعطي Chrome صلاحية التشغيل
+    if (extractChromeZips(cacheDir)) {
+        found = search();
+        if (found) return found;
+    }
 
     // لسا مش لاقيه: بنطبع شو جوا المجلد، ووين puppeteer بيدوّر
     console.log(`🔎 شو جوا ${cacheDir}:`);
@@ -171,6 +178,45 @@ function findChrome() {
     } catch (e) { console.log('🔎 ما قدرت أعرف وين puppeteer بيدوّر:', e.message); }
     console.log('⚠️ ما لقيت Chrome بإيدي، رح أخلي puppeteer يدوّر لحاله');
     return undefined;
+}
+
+// بيفك أي ملف zip تبع Chrome بمجلد التنزيل، وبيرجع true اذا فك إشي
+function extractChromeZips(cacheDir) {
+    const { execFileSync } = require('child_process');
+    const browserDir = path.join(cacheDir, 'chrome');
+    let zips = [];
+    try { zips = fs.readdirSync(browserDir).filter((n) => /^(.+)-chrome-linux64\.zip$/.test(n)); } catch (e) { return false; }
+    let ok = false;
+    for (const zip of zips) {
+        const version = zip.replace(/-chrome-linux64\.zip$/, '');
+        const zipPath = path.join(browserDir, zip);
+        const dest = path.join(browserDir, `linux-${version}`);
+        console.log(`📦 عم بفك ${zip} بإيدي...`);
+        try { fs.rmSync(path.join(dest, 'chrome-linux64'), { recursive: true, force: true }); } catch (e) {}
+        fs.mkdirSync(dest, { recursive: true });
+        const tools = [
+            ['unzip', ['-q', '-o', zipPath, '-d', dest]],
+            ['python3', ['-m', 'zipfile', '-e', zipPath, dest]],
+            ['python', ['-m', 'zipfile', '-e', zipPath, dest]],
+        ];
+        for (const [cmd, args] of tools) {
+            try {
+                execFileSync(cmd, args, { stdio: 'inherit' });
+                console.log(`✅ انفك بـ ${cmd}`);
+                ok = true;
+                break;
+            } catch (e) {
+                console.log(`⚠️ ${cmd} ما زبط: ${e.message}`);
+            }
+        }
+        // بايثون ما بيحفظ صلاحيات التشغيل، فبنعطيها بإيدنا
+        const binDir = path.join(dest, 'chrome-linux64');
+        for (const f of ['chrome', 'chrome_crashpad_handler', 'chrome_sandbox', 'chrome-wrapper', 'xdg-mime', 'xdg-settings']) {
+            try { fs.chmodSync(path.join(binDir, f), 0o755); } catch (e) {}
+        }
+        if (ok) { try { fs.unlinkSync(zipPath); } catch (e) {} }
+    }
+    return ok;
 }
 
 const client = new Client({
