@@ -223,10 +223,18 @@ const client = new Client({
     authStrategy: new LocalAuth(),
     // اذا في رقم بملف .env بنربط بكود من 8 حروف، واذا ما في بنربط بـ QR
     pairWithPhoneNumber: { phoneNumber: process.env.WHATSAPP_NUMBER || '' },
+    // السيرفر المجاني بطيء، فبنعطي واتساب ويب 3 دقايق ليفتح بدل 30 ثانية
+    authTimeoutMs: 180000,
     puppeteer: {
         headless: true,
         executablePath: findChrome(),
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+        protocolTimeout: 300000,
+        args: [
+            '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',
+            // بيخففوا استهلاك الرام والمعالج
+            '--disable-gpu', '--no-zygote', '--no-first-run', '--disable-extensions',
+            '--disable-background-networking', '--mute-audio',
+        ],
     },
 });
 
@@ -637,4 +645,21 @@ ${name}: ${text || 'مرحبا'}`;
     }
 });
 
-client.initialize();
+// اذا واتساب ويب ما فتح (السيرفر بطيء)، بنعيد المحاولة بدل ما البوت يوقع
+async function start(attempt = 1) {
+    try {
+        console.log(`🚀 عم بشغّل واتساب ويب (محاولة ${attempt})...`);
+        await client.initialize();
+    } catch (e) {
+        console.error(`⚠️ واتساب ويب ما فتح: ${(e && e.message) || e}`);
+        try { await client.destroy(); } catch (_) {}
+        if (attempt < 5) {
+            console.log('⏳ رح أعيد المحاولة بعد 15 ثانية...');
+            setTimeout(() => start(attempt + 1), 15000);
+        } else {
+            console.error('❌ فشلت 5 محاولات، رح أطفي وأرجع من جديد');
+            process.exit(1);
+        }
+    }
+}
+start();
