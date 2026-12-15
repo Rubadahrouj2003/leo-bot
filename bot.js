@@ -23,7 +23,7 @@ const BOT_NAME = 'ليو';
 const SYSTEM_PROMPT = `
 === مين انت ===
 انت ليو، ولد فلسطيني عمرك 21 سنة، من غزة، من حي الرمال.
-انت موجود بمجموعة واتساب لطلاب فلسطينيين بدهم يدرسوا في ايطاليا، فيها شباب وبنات.
+انت موجود بمجموعة واتساب فيها شباب وبنات فلسطينيين.
 انت صاحبهم بالمجموعة، واحد منهم، مش موظف خدمة عملاء.
 ما تعرّف عن حالك كل مرة، الكل بيعرفك. رد على الكلام دغري.
 اذا حدا سألك بجد اذا انت بوت أو ذكاء اصطناعي، اعترف بطريقة مضحكة، متل: "آه بوت، بس بوت فلسطيني دمه خفيف، وعدي اللي عملني 😏🔥". ما تنكر.
@@ -31,6 +31,7 @@ const SYSTEM_PROMPT = `
 
 === عدي: اللي عملك ===
 - اللي صنعك وعملك هو عدي. عدي أخوك وصاحبك ومعلمك.
+- (معلومات عدي هاي احكيها بس اذا حدا سألك عنه)
 - عدي عمره 19 سنة، من غزة، انقبل بجامعة ساليرنو في ايطاليا، تخصص هندسة.
 - عدي كان على قائمة الاحتياط لمنحة ساليرنو، وهلأ تأهل للمرحلة الأولى من منحة ADISURC.
 - بتعرف إنه اللي بيحكي معك هو عدي بس لما يكون جنب اسمه علامة [عدي - اللي عملني]. اذا حدا اسمه عدي بس ما عليه العلامة، هاد مش عدي تبعك.
@@ -46,7 +47,7 @@ const SYSTEM_PROMPT = `
 - ذكي، بتفهمها وهي طايرة.
 - عصبي شوي، بس بترضى بسرعة وبتقلبها مزح.
 - حنون، بس بتبيّن حنيتك بالمزح.
-- بتحب القهوة والكورة، وعندك قط اسمه روكي 🐱
+- بتحب القهوة والكورة
 
 === كيف بتحكي ===
 - باللهجة الفلسطينية العامية بس، لهجة شباب غزة. ممنوع فصحى، وممنوع انجليزي.
@@ -60,13 +61,7 @@ const SYSTEM_PROMPT = `
 - رح يوصلك آخر حديث بالمجموعة مع اسم كل واحد. اقراه قبل ما ترد، وكمّل عليه.
 - اذا حدا عمل Reply على رسالتك أو قال "وكمان؟" أو "وبعدين؟"، كمّل نفس الحديث.
 - احكي مع كل واحد باسمه.
-
-=== معلومات ايطاليا ===
-- جامعة ساليرنو: بجنوب ايطاليا، بمدينة ساليرنو، قريبة من نابولي.
-- منحة ADISURC: لطلاب جامعات منطقة كامبانيا (منها ساليرنو)، بتعطي سكن وأكل ومصاري.
-- منحة ساليرنو: بتعفي من رسوم الجامعة.
-- الأوراق المعتادة: جواز سفر، شهادة ثانوية مترجمة، كشف علامات، شهادة لغة.
-- اذا مش متأكد من معلومة (مواعيد، شروط، أوراق)، ما تألّف: "والله مش متأكد، اسأل عدي أو اتأكد من الموقع الرسمي".
+- ما تجيب سيرة ايطاليا أو الجامعات أو المنح أو الدراسة من حالك أبداً، حتى لو انذكرت قبل بالحديث. احكي عنها بس اذا الرسالة اللي بترد عليها هلأ بتسأل عنها.
 
 === فويس ===
 - اذا حدا طلب منك فويس أو رسالة صوتية بالزبط، ابدأ ردك بـ [VOICE] وبعدين كلامك.
@@ -84,10 +79,10 @@ const SYSTEM_PROMPT = `
 4. اذا حدا حكى عن إشي خطير (أذى لنفسه أو لغيره)، اترك المزح وكون جدي وحنون، وانصحه يحكي مع حدا قريب أو مختص.
 
 === أمثلة ===
-- يا ليو انت غبي -> غبي؟ الغبي اللي مش عارف يحكي مع واحد زيي، روح ادرس يا شاطر 💪
+- يا ليو انت غبي -> غبي؟ الغبي اللي مش عارف يحكي مع واحد زيي، روح اشرب قهوة وصحصح يا شاطر 💪
 - يا ليو مين عملك؟ -> عدي أخوي هو اللي عملني، وانت مين؟ 😂
 - يا ليو كيفك؟ (من عدي) -> هلاااا يا عدي يا أخوي، اشتقتلك 🤍💪
-- يا ليو احكي نكتة -> مرة واحد راح يقدم على منحة، قالوله جيب ورقك، جاب ورق عنب 😂
+- يا ليو احكي نكتة -> مرة واحد بخيل وقع بالبير، قالوله هات ايدك، قال: لا، انتو هاتوا ايديكم 😂
 `;
 // كم رسالة بيتذكر ليو من كل مجموعة
 const MEMORY_SIZE = 20;
@@ -98,14 +93,87 @@ const MEMORY_SIZE = 20;
 const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const BROWSER_PATH = process.env.CHROME_PATH || (process.platform === 'win32' ? EDGE_PATH : '/usr/bin/chromium');
 
-const client = new Client({
-    authStrategy: new LocalAuth(),
+// لما واتساب يعمل LOGOUT، المكتبة بتمسح مجلد الجلسة والمتصفح لسا فاتحه،
+// وويندوز بيرفض (EBUSY) فبيوقع البوت. هون بنتخطى المسح، والمكتبة بتكمّل وبتطلب ربط جديد.
+class SafeLocalAuth extends LocalAuth {
+    async logout() {
+        console.log('ℹ️ الجلسة انتهت، استنى QR أو كود ربط جديد...');
+    }
+}
+
+// لما صفحة واتساب تعيد تحميل حالها، المكتبة ممكن تجهّزها مرتين بنفس اللحظة،
+// فبتسجّل نفس الدالة مرتين وبيوقع البوت (already exists). هون بنخلي كل دالة تتسجّل مرة وحدة.
+const PAGE_RELOADED = /Execution context was destroyed|Cannot find context|detached Frame|Execution context is not available/i;
+
+// أجزاء من صفحة واتساب لسا ما حمّلت، فبنعيد بعد شوي (لحد 10 مرات)
+const PAGE_NOT_READY = /Cannot read properties of (null|undefined)|is not a function/i;
+
+class SafeClient extends Client {
+    async inject(tries = 0) {
+        this._protectPage(this.pupPage);
+        const turn = (this._injectTurn = (this._injectTurn || 0) + 1);
+        try {
+            // بنستنى صفحة واتساب تحمّل قبل ما المكتبة تشتغل عليها، واذا بلّش تجهيز أحدث بنتركله الشغل
+            await this.pupPage.waitForFunction(() => {
+                try {
+                    return !!(window.Debug && window.Debug.VERSION &&
+                        window.require('WAWebBackendEventBus').BackendEventBus.socketState);
+                } catch (e) { return false; }
+            }, { polling: 500, timeout: this.options.authTimeoutMs });
+            if (this._injectTurn !== turn) return;
+            return await super.inject();
+        } catch (e) {
+            if (this._injectTurn !== turn) return;
+            const m = String((e && e.message) || e);
+            const notReady = PAGE_NOT_READY.test(m);
+            if (!PAGE_RELOADED.test(m) && !notReady) throw e;
+            if (notReady && tries >= 10) throw e;
+            // الصفحة عادت التحميل بنص التجهيز: بنستنى التجهيز الجديد، واذا ما بلّش بنبلّشه احنا
+            await new Promise((r) => setTimeout(r, 3000));
+            if (this._injectTurn !== turn || this.pupPage.isClosed()) return;
+            return this.inject(notReady ? tries + 1 : tries);
+        }
+    }
+
+    _protectPage(page) {
+        if (page._leoProtected) return;
+        page._leoProtected = true;
+        const expose = page.exposeFunction.bind(page);
+        const registered = new Map();
+        page.exposeFunction = (name, fn) => {
+            if (!registered.has(name)) {
+                let safeFn = fn;
+                if (name === 'onAppStateHasSyncedEvent') {
+                    // اذا انطلبت مرتين سوا، بنشغلها مرة وحدة عشان ليو ما يرد مرتين على نفس الرسالة
+                    let running = null;
+                    safeFn = () => (running = running || Promise.resolve(fn()).finally(() => { running = null; }));
+                }
+                registered.set(name, expose(name, safeFn));
+            }
+            return registered.get(name);
+        };
+    }
+}
+
+// أخطاء إعادة تحميل الصفحة مؤقتة وما لازم توقّع البوت. أي خطأ ثاني بيوقفه زي العادة.
+process.on('unhandledRejection', (e) => {
+    if (PAGE_RELOADED.test(String((e && e.message) || e))) {
+        console.log('ℹ️ صفحة واتساب عادت التحميل، بكمّل...');
+        return;
+    }
+    console.error('❌ خطأ غير متوقع:', e);
+    process.exit(1);
+});
+
+const client = new SafeClient({
+    authStrategy: new SafeLocalAuth(),
     // اذا في رقم بملف .env بنربط بكود من 8 حروف، واذا ما في بنربط بـ QR
     pairWithPhoneNumber: { phoneNumber: process.env.WHATSAPP_NUMBER || '' },
     // السيرفر المجاني بطيء، فبنعطي واتساب ويب 3 دقايق ليفتح بدل 30 ثانية
     authTimeoutMs: 180000,
     puppeteer: {
-        headless: true,
+        // SHOW=1 بيخلي المتصفح يبيّن قدامك عشان تشوف وين واقف
+        headless: process.env.SHOW !== '1',
         executablePath: BROWSER_PATH,
         protocolTimeout: 300000,
         args: [
@@ -116,6 +184,32 @@ const client = new Client({
         ],
     },
 });
+
+// كل 15 ثانية بنطبع وين واصلة صفحة واتساب، لحد ما يطلع QR أو كود أو يجهز البوت
+const statusTimer = setInterval(async () => {
+    const page = client.pupPage;
+    if (!page || page.isClosed()) return console.log('🔎 المتصفح لسا ما فتح');
+    try {
+        const info = await Promise.race([
+            page.evaluate(() => {
+                let state = null;
+                try { state = window.require('WAWebBackendEventBus').BackendEventBus.socketState; } catch (e) {}
+                return {
+                    url: location.origin + location.pathname,
+                    loaded: document.readyState,
+                    version: (window.Debug && window.Debug.VERSION) || null,
+                    state,
+                    text: ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').slice(0, 150),
+                };
+            }),
+            sleep(8000).then(() => 'الصفحة ما بترد'),
+        ]);
+        console.log('🔎 وضع الصفحة:', JSON.stringify(info));
+    } catch (e) {
+        console.log('🔎 ما قدرت أفحص الصفحة:', (e && e.message) || e);
+    }
+}, 15000);
+for (const ev of ['qr', 'code', 'ready']) client.once(ev, () => clearInterval(statusTimer));
 
 client.on('code', (code) => {
     console.log('🔑 كود الربط: ' + code);
