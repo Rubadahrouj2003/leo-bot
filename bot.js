@@ -2,20 +2,11 @@
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const { GoogleGenAI } = require('@google/genai');
-const googleTTS = require('google-tts-api');
 const fs = require('fs');
 const path = require('path');
 
 // بنقرأ المفتاح من ملف .env (اذا الملف موجود)
 try { process.loadEnvFile(); } catch (e) {}
-
-// على السيرفر (Render) لازم البوت يفتح صفحة صغيرة، عشان السيرفر يعرف إنه شغال
-// وعشان نقدر نبعتله زيارات تخليه صاحي. على اللابتوب ما بتشتغل.
-if (process.env.PORT) {
-    require('http')
-        .createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('ليو صاحي 🦁'); })
-        .listen(process.env.PORT, () => console.log(`🌐 صفحة الصحة شغالة على البورت ${process.env.PORT}`));
-}
 
 const API_KEY = process.env.GEMINI_API_KEY;
 const MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
@@ -102,154 +93,10 @@ const SYSTEM_PROMPT = `
 const MEMORY_SIZE = 20;
 // ========================================================
 
-// على ويندوز بنستعمل Edge الموجود على الجهاز (على السيرفر بنستعمل Chrome العادي)
+// على ويندوز بنستعمل Edge الموجود على الجهاز، وعلى السيرفر (لينكس) بنستعمل Chromium
+// اذا Chromium بمكان ثاني على السيرفر، حط مساره بملف .env: CHROME_PATH=...
 const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-
-// على السيرفر (لينكس) بندوّر على Chrome بإيدنا بمجلد التنزيل، وبنطبع شو لقينا
-function findChrome() {
-    if (process.platform === 'win32') return EDGE_PATH;
-    const cacheDir = process.env.PUPPETEER_CACHE_DIR || path.join(__dirname, 'chrome-cache');
-    const roots = [cacheDir, path.join(__dirname, '.cache', 'puppeteer')].filter((d, i, a) => a.indexOf(d) === i);
-
-    // بنستعمل statSync لأنه بعض السيرفرات ما بتعطي نوع الملف مع readdir
-    const statOf = (p) => { try { return fs.statSync(p); } catch (e) { return null; } };
-    const walk = (dir, depth) => {
-        if (depth < 0) return null;
-        let names = [];
-        try { names = fs.readdirSync(dir); } catch (e) { return null; }
-        for (const n of names) {
-            const p = path.join(dir, n);
-            const st = statOf(p);
-            if (st && st.isFile() && n === 'chrome' && /^chrome-linux/.test(path.basename(dir))) return p;
-        }
-        for (const n of names) {
-            const p = path.join(dir, n);
-            const st = statOf(p);
-            if (st && st.isDirectory()) { const r = walk(p, depth - 1); if (r) return r; }
-        }
-        return null;
-    };
-    const tree = (dir, depth, prefix = '') => {
-        if (depth < 0) return;
-        let names = [];
-        try { names = fs.readdirSync(dir); } catch (e) { console.log(`${prefix}(ما بقدر أقرأ ${dir})`); return; }
-        for (const n of names.slice(0, 15)) {
-            const st = statOf(path.join(dir, n));
-            console.log(`${prefix}${n}${st && st.isDirectory() ? '/' : ` (${st ? st.size : '?'} bytes)`}`);
-            if (st && st.isDirectory()) tree(path.join(dir, n), depth - 1, prefix + '   ');
-        }
-    };
-    const search = () => {
-        for (const root of roots) {
-            const found = walk(root, 5);
-            if (found) { console.log(`🌐 لقيت Chrome: ${found}`); return found; }
-        }
-        return null;
-    };
-
-    let found = search();
-    if (found) return found;
-
-    // بيمسح أي مجلد Chrome ناقص (ما فيه ملف chrome)، الا اذا في zip بنقدر نفكه
-    const cleanBroken = (keepIfZip) => {
-        const browserDir = path.join(cacheDir, 'chrome');
-        let names = [];
-        try { names = fs.readdirSync(browserDir); } catch (e) { console.log(`🧹 ما في مجلد ${browserDir} لسا`); return; }
-        for (const n of names) {
-            const m = n.match(/^linux-(.+)$/);
-            if (!m) continue;
-            const exe = path.join(browserDir, n, 'chrome-linux64', 'chrome');
-            const zip = path.join(browserDir, `${m[1]}-chrome-linux64.zip`);
-            const hasExe = fs.existsSync(exe);
-            const hasZip = fs.existsSync(zip);
-            console.log(`🧹 فحص ${n}: chrome موجود؟ ${hasExe} | zip موجود؟ ${hasZip}`);
-            if (!hasExe && !(keepIfZip && hasZip)) {
-                console.log(`🧹 مجلد Chrome ناقص (${n})، عم بمسحه`);
-                try { fs.rmSync(path.join(browserDir, n), { recursive: true, force: true }); } catch (e) { console.log('⚠️ ما قدرت أمسحه:', e.message); }
-            }
-        }
-    };
-
-    const runInstall = () => {
-        const env = { ...process.env, PUPPETEER_CACHE_DIR: cacheDir, PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD: 'true' };
-        delete env.npm_config_loglevel; // عشان يطبع شو صار بالتنزيل
-        try {
-            require('child_process').execSync(`"${process.execPath}" node_modules/puppeteer/install.mjs`, { cwd: __dirname, stdio: 'inherit', env });
-            return true;
-        } catch (e) {
-            console.error('⚠️ تنزيل Chrome ما زبط:', e.message || e);
-            return false;
-        }
-    };
-
-    // ما في Chrome؟ بننزّله هلأ (بياخد كم ثانية على السيرفر)
-    cleanBroken(true);
-    console.log('⬇️ ما في Chrome، عم بنزّله...');
-    if (!runInstall()) {
-        // اذا رفض لأنه في مجلد ناقص، بنمسحه ونجرب مرة كمان
-        cleanBroken(false);
-        console.log('⬇️ محاولة تنزيل ثانية...');
-        runInstall();
-    }
-    found = search();
-    if (found) return found;
-
-    // التنزيل بيخلص، بس فك الضغط بيوقف بالنص على السيرفر الضعيف.
-    // فبنفك ملف الـ zip بإيدنا (بأداة unzip أو بايثون)، وبنعطي Chrome صلاحية التشغيل
-    if (extractChromeZips(cacheDir)) {
-        found = search();
-        if (found) return found;
-    }
-
-    // لسا مش لاقيه: بنطبع شو جوا المجلد، ووين puppeteer بيدوّر
-    console.log(`🔎 شو جوا ${cacheDir}:`);
-    tree(cacheDir, 4, '   ');
-    try {
-        const expected = require('puppeteer').executablePath();
-        console.log(`🔎 puppeteer بيدوّر على: ${expected} | موجود؟ ${fs.existsSync(expected)}`);
-    } catch (e) { console.log('🔎 ما قدرت أعرف وين puppeteer بيدوّر:', e.message); }
-    console.log('⚠️ ما لقيت Chrome بإيدي، رح أخلي puppeteer يدوّر لحاله');
-    return undefined;
-}
-
-// بيفك أي ملف zip تبع Chrome بمجلد التنزيل، وبيرجع true اذا فك إشي
-function extractChromeZips(cacheDir) {
-    const { execFileSync } = require('child_process');
-    const browserDir = path.join(cacheDir, 'chrome');
-    let zips = [];
-    try { zips = fs.readdirSync(browserDir).filter((n) => /^(.+)-chrome-linux64\.zip$/.test(n)); } catch (e) { return false; }
-    let ok = false;
-    for (const zip of zips) {
-        const version = zip.replace(/-chrome-linux64\.zip$/, '');
-        const zipPath = path.join(browserDir, zip);
-        const dest = path.join(browserDir, `linux-${version}`);
-        console.log(`📦 عم بفك ${zip} بإيدي...`);
-        try { fs.rmSync(path.join(dest, 'chrome-linux64'), { recursive: true, force: true }); } catch (e) {}
-        fs.mkdirSync(dest, { recursive: true });
-        const tools = [
-            ['unzip', ['-q', '-o', zipPath, '-d', dest]],
-            ['python3', ['-m', 'zipfile', '-e', zipPath, dest]],
-            ['python', ['-m', 'zipfile', '-e', zipPath, dest]],
-        ];
-        for (const [cmd, args] of tools) {
-            try {
-                execFileSync(cmd, args, { stdio: 'inherit' });
-                console.log(`✅ انفك بـ ${cmd}`);
-                ok = true;
-                break;
-            } catch (e) {
-                console.log(`⚠️ ${cmd} ما زبط: ${e.message}`);
-            }
-        }
-        // بايثون ما بيحفظ صلاحيات التشغيل، فبنعطيها بإيدنا
-        const binDir = path.join(dest, 'chrome-linux64');
-        for (const f of ['chrome', 'chrome_crashpad_handler', 'chrome_sandbox', 'chrome-wrapper', 'xdg-mime', 'xdg-settings']) {
-            try { fs.chmodSync(path.join(binDir, f), 0o755); } catch (e) {}
-        }
-        if (ok) { try { fs.unlinkSync(zipPath); } catch (e) {} }
-    }
-    return ok;
-}
+const BROWSER_PATH = process.env.CHROME_PATH || (process.platform === 'win32' ? EDGE_PATH : '/usr/bin/chromium');
 
 const client = new Client({
     authStrategy: new LocalAuth(),
@@ -259,7 +106,7 @@ const client = new Client({
     authTimeoutMs: 180000,
     puppeteer: {
         headless: true,
-        executablePath: findChrome(),
+        executablePath: BROWSER_PATH,
         protocolTimeout: 300000,
         args: [
             '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage',

@@ -1,5 +1,5 @@
 {
-  "name": "muhar-bot",
+  "name": "leo-bot",
   "version": "1.0.0",
   "main": "bot.js",
   "scripts": {
@@ -8,7 +8,6 @@
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@google/genai": "^3.9.0",
-    "google-tts-api": "^2.0.2",
     "qrcode-terminal": "^0.12.0",
     "whatsapp-web.js": "^1.26.0"
   },
